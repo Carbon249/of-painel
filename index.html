@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0D0F16">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Orçamento">
+<title>Orçamento</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <img class="mark" src="icon-192.png" alt="">
+  <h1>Orçamento <span>Família</span></h1>
+  <div class="upd"><span id="estado"></span><br><button id="atualizar" type="button">Atualizar</button></div>
+</header>
+<nav role="tablist">
+  <button type="button" role="tab" data-aba="mes" aria-selected="true">Mês</button>
+  <button type="button" role="tab" data-aba="gastos" aria-selected="false">Gastos</button>
+  <button type="button" role="tab" data-aba="contas" aria-selected="false">Contas</button>
+  <button type="button" role="tab" data-aba="ano" aria-selected="false">Ano</button>
+</nav>
+<main>
+  <section id="mes" class="on"></section>
+  <section id="gastos"></section>
+  <section id="contas"></section>
+  <section id="ano"></section>
+</main>
+<div id="trava"></div>
+<script src="app.js"></script>
+</body>
+</html>
