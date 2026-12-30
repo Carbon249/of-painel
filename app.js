@@ -87,6 +87,55 @@ async function telaCodigo(msg) {
     el('div', { class: 'code' }, codigo), ja, outro, erro);
 }
 
+// ---------- atalho do iPhone: cria a chave que o atalho usa para lançar compras da Nomad ----------
+let chaveAtalho = null;
+function fechar() { return el('button', { type: 'button', class: 'btn sec2', on: { click: () => { chaveAtalho = null; soltar(); } } }, 'Fechar'); }
+function copiar(texto, rotulo) {
+  const b = el('button', { type: 'button', class: 'btn', on: { click: async () => {
+    try { await navigator.clipboard.writeText(texto); b.textContent = 'Copiado'; } catch (e) { b.textContent = 'Toque e segure o texto para copiar'; }
+  } } }, rotulo);
+  return b;
+}
+function telaAtalho(msg) {
+  const erro = el('p', { class: 'err' }, msg || '');
+  const ir = el('button', { type: 'button', class: 'btn', on: { click: async () => {
+    ir.disabled = true; erro.textContent = 'Conectando.';
+    try {
+      const chave = hex(crypto.getRandomValues(new Uint8Array(32))), resumo = await sha(chave);
+      const r = await pedir({ acao: 'parear', resumo, papel: 'celular', conta: 'Aline Nomad', aparelho: 'iPhone (atalho)' });
+      if (r.ok) { chaveAtalho = chave; telaAtalhoCodigo(resumo.slice(0, 6).toUpperCase()); return; }
+      erro.textContent = r.erro === 'fechado' ? 'Peça ao Renan para clicar, na planilha, em Orçamento, 1. Permitir aparelho novo. Depois toque em Criar chave de novo.'
+        : r.erro === 'limite' ? 'Muitas tentativas. Espere um minuto.' : 'A planilha recusou o pedido.';
+    } catch (e) { erro.textContent = 'Sem conexão com a planilha.'; }
+    ir.disabled = false;
+  } } }, 'Criar chave');
+  trava(el('h2', null, 'Conectar atalho'),
+    el('p', null, 'Cria a chave que o atalho do iPhone usa para lançar as compras da Nomad feitas com Apple Pay.'),
+    el('p', null, 'Antes, o Renan clica na planilha em Orçamento e depois em 1. Permitir aparelho novo.'), ir, fechar(), erro);
+}
+function telaAtalhoCodigo(codigo) {
+  const erro = el('p', { class: 'err' });
+  const ja = el('button', { type: 'button', class: 'btn', on: { click: async () => {
+    ja.disabled = true; erro.textContent = 'Conferindo.';
+    try {
+      const r = await pedir({ acao: 'teste', chave: chaveAtalho });
+      if (r.ok) { telaAtalhoChave(); return; }
+      erro.textContent = 'Ainda não foi aprovado na planilha.';
+    } catch (e) { erro.textContent = 'Sem conexão com a planilha.'; }
+    ja.disabled = false;
+  } } }, 'Já foi aprovado');
+  trava(el('h2', null, 'Aprove na planilha'),
+    el('p', null, 'O Renan clica em Orçamento e depois em 2. Aprovar aparelho. Ele aprova só se o código for este e a conta for Aline Nomad.'),
+    el('div', { class: 'code' }, codigo), ja, fechar(), erro);
+}
+function telaAtalhoChave() {
+  const chave = chaveAtalho;
+  trava(el('h2', null, 'Chave do atalho'),
+    el('p', null, 'Esta chave aparece só agora. Copie e cole no atalho, no campo chave. Não envie para ninguém.'),
+    el('p', { class: 'key' }, chave), copiar(chave, 'Copiar chave'),
+    el('p', null, 'Endereço para o atalho:'), el('p', { class: 'key' }, ENDERECO), copiar(ENDERECO, 'Copiar endereço'), fechar());
+}
+
 function sair() {
   if (!confirm('Desconectar este aparelho? Para voltar será preciso aprovar de novo na planilha.')) return;
   [G_CHAVE, G_PENDENTE].forEach(k => localStorage.removeItem(k)); dados = null; desenhar(); telaConectar();
@@ -109,7 +158,12 @@ async function carregar() {
 // ---------- telas ----------
 function titulo(t, pequeno) { return el('h2', { class: 'sec' }, t, pequeno ? el('small', null, pequeno) : null); }
 function ladrilho(rotulo, valor, sub, classe) { return el('div', { class: 'card tile ' + (classe || '') }, el('h3', null, rotulo), el('div', { class: 'big' }, valor), sub ? el('div', { class: 'sub' }, sub) : null); }
-function rodape() { return el('div', { class: 'foot' }, el('span', null, dados ? 'Aparelho de ' + dados.quem + '. Somente consulta.' : ''), el('button', { type: 'button', on: { click: sair } }, 'Desconectar')); }
+const EH_IPHONE = /iPhone|iPad/.test(navigator.userAgent) || location.hash === '#atalho';
+function rodape() {
+  return el('div', { class: 'foot' }, el('span', null, dados ? 'Aparelho de ' + dados.quem + '. Somente consulta.' : ''),
+    el('span', null, EH_IPHONE && dados ? [el('button', { type: 'button', on: { click: () => telaAtalho() } }, 'Conectar atalho'), ' · '] : null,
+      el('button', { type: 'button', on: { click: sair } }, 'Desconectar')));
+}
 
 function telaMes() {
   const d = dados, s = $('mes'), m = d.meses[d.mes] || { gasto: 0 };
