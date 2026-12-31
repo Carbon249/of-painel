@@ -215,8 +215,8 @@ function telaMes() {
   const tempo = d.hoje && d.hoje.slice(0, 7) === d.mes ? Number(d.hoje.slice(8, 10)) / noMes : 1;
   const topo = el('div', { class: 'grid tiles' },
     ladrilho('Gasto no mês', grana(gasto), Math.round(p * 100) + '% do plano', e[0]),
-    ladrilho('Disponível', grana(sobra, sobra < 0 ? 'neg' : ''), 'do plano de ' + rsc(plano), sobra < 0 ? 'bad' : 'c1'),
-    ladrilho('Por dia', grana(d.dias > 0 ? sobra / d.dias : sobra, sobra < 0 ? 'neg' : ''), 'até o fim do mês', 'c2'),
+    sobra < 0 ? ladrilho('Acima do plano', grana(-sobra, 'neg'), 'plano de ' + rsc(plano), 'bad') : ladrilho('Disponível', grana(sobra), 'do plano de ' + rsc(plano), 'c1'),
+    ladrilho('Por dia', grana(sobra > 0 && d.dias > 0 ? sobra / d.dias : 0), sobra > 0 ? 'até o fim do mês' : 'o plano do mês já foi usado', sobra > 0 ? 'c2' : 'bad'),
     ladrilho('Dias restantes', String(d.dias === null ? '' : d.dias), 'em ' + nomeMes(d.mes), 'c3'));
   const ritmo = el('div', { class: 'card gap' }, el('div', { class: 'row' }, el('h3', null, 'Ritmo do mês'), pilula(e[1], e[0])),
     barra('Gasto', gasto, plano, e[0], Math.round(p * 100) + '%', 'Gasto ' + rs(gasto) + ' de ' + rs(plano)),
@@ -227,15 +227,14 @@ function telaMes() {
       el('div', { class: 'sub' }, 'Gasto ' + rs(c.gasto) + ' de ' + rs(c.teto) + (c.dia !== null && c.disp > 0 ? '. ' + rs(c.dia) + ' por dia.' : '.'))); });
   // gasto por dia, últimos 10 dias
   const cheio = d.gastos.length >= 120, maisAntigo = d.gastos.length ? d.gastos[d.gastos.length - 1].d : d.hoje, dias = [];
-  for (let i = 9; i >= 0; i--) { const k = maisDias(d.hoje, -i); if (!cheio || k > maisAntigo) dias.push(k); }
+  for (let i = 9; i >= 0; i--) { const k = maisDias(d.hoje, -i); if ((!cheio || k > maisAntigo) && k >= '2026-12-24') dias.push(k); }
   const porDia = dias.map(k => { const g = d.gastos.filter(x => x.d === k), de = n => g.filter(x => x.quem === n).reduce((a, x) => a + x.v, 0), r = de('Renan'), a = de('Aline');
     return { rot: k.slice(8, 10), dica: nomeDia(k), partes: [{ v: r, cor: FIL.Renan, nome: 'Renan' }, { v: a, cor: FIL.Aline, nome: 'Aline' }] }; });
   const outras = d.categorias.filter(c => !c.msg && (c.teto || c.gasto)).sort((a, b) => b.gasto - a.gasto);
   const linhas = outras.map(c => { const q = c.teto ? c.gasto / c.teto : (c.gasto > 0 ? 1.01 : 0), st = !c.teto ? 'mute' : q > 1.0001 ? 'bad' : 'good';
     return el('div', { class: 'cat' }, el('div', { class: 'row' }, el('b', null, c.nome), el('span', { class: c.teto && q > 1 ? 'neg' : '' }, c.teto ? rsc(c.gasto) + ' de ' + rsc(c.teto) : rsc(c.gasto))), medidor(c.teto ? q : 1, st)); });
   por(s, titulo(nomeMes(d.mes), d.dias === null ? '' : d.dias === 1 ? 'falta 1 dia' : 'faltam ' + d.dias + ' dias'), topo, ritmo,
-    d.mes === '2026-12' ? el('p', { class: 'note' }, 'Dezembro de 2026 conta só os gastos desde 24/12, quando a captura começou.') : null,
-    Math.abs(gasto - m.gasto) > 0.005 ? el('p', { class: 'note' }, 'A soma dos lançamentos do mês é ' + rs(m.gasto) + '.') : null,
+    el('p', { class: 'note' }, 'Gasto do mês inteiro contra o plano do mês. Dinheiro recebido e saldo das contas não entram nesta conta.'),
     titulo('Dia a dia', 'categorias da mensagem diária'), el('div', { class: 'grid' }, doDia),
     titulo('Gasto por dia', 'últimos ' + porDia.length + ' dias'), el('div', { class: 'card' }, legenda([['c3', 'Renan'], ['c5', 'Aline']]), barras(porDia)),
     titulo('Outras categorias', outras.length + ' com gasto ou teto'), el('div', { class: 'card' }, linhas.length ? linhas : el('p', { class: 'empty' }, 'Nenhuma.')), rodape());
@@ -289,25 +288,25 @@ function telaContas() {
     el('div', { class: 't' }, el('b', null, x.de + ' para ' + x.para), el('small', null, dia(x.d) + ' · ' + x.desc)), el('div', { class: 'v' }, rs(x.v)))));
   por(s, titulo('Saldos', d.saldos.length + ' contas'), el('div', { class: 'card' }, saldos),
     titulo('No mês', nomeMes(d.mes)), aline, el('div', { class: 'gap' }, quem),
+    d.mes === '2026-12' ? el('p', { class: 'note' }, 'Em dezembro de 2026, a divisão entre Renan e Aline conta só as compras desde 24/12.') : null,
     titulo('Dinheiro recebido', rs(m.entrada) + ' no mês'), el('div', { class: 'card' }, d.entradas.length ? entradas : el('p', { class: 'empty' }, 'Nada recebido ainda.')),
     titulo('Transferências entre contas'), el('div', { class: 'card' }, d.transferencias.length ? transf : el('p', { class: 'empty' }, 'Nenhuma transferência.')), rodape());
 }
 
 function telaAno() {
-  const d = dados, s = $('ano'), plano = d.categorias.reduce((a, c) => a + (c.teto || 0), 0);
-  const ks = Object.keys(d.meses).sort(), m = d.meses[d.mes] || { gasto: 0, entrada: 0 }, saldoMes = m.entrada - m.gasto;
-  const itens = ks.map(k => { const x = d.meses[k], r = x.gastoRenan || 0, a = x.gastoAline || 0, o = x.gasto - r - a;
-    return { rot: MESES[Number(k.slice(5, 7)) - 1].slice(0, 3), dica: nomeMes(k), partes: [{ v: r, cor: FIL.Renan, nome: 'Renan' }, { v: a, cor: FIL.Aline, nome: 'Aline' }, { v: o > 0.5 ? o : 0, cor: 'f0', nome: 'Outros' }] }; });
-  const linhas = ks.map(k => { const x = d.meses[k], saldo = x.entrada - x.gasto, fut = k > d.mes;
-    return el('tr', null, el('td', null, MESES[Number(k.slice(5, 7)) - 1].slice(0, 3) + ' ' + k.slice(2, 4), fut ? ' *' : ''), el('td', { class: 'num ' + (x.gasto > plano ? 'neg' : '') }, rsc(x.gasto)),
-      el('td', { class: 'num' }, fut ? '' : rsc(x.entrada)), el('td', { class: 'num ' + (saldo < 0 ? 'neg' : '') }, fut ? '' : rsc(saldo))); });
+  const d = dados, s = $('ano'), plano = d.categorias.reduce((a, c) => a + (c.teto || 0), 0), gastoMes = d.categorias.reduce((a, c) => a + c.gasto, 0);
+  const ks = Object.keys(d.meses).sort(), total = k => k === d.mes ? gastoMes : d.meses[k].gasto, dif = plano - gastoMes;
+  const itens = ks.map(k => ({ rot: MESES[Number(k.slice(5, 7)) - 1].slice(0, 3), dica: nomeMes(k), partes: [{ v: total(k), cor: total(k) > plano ? 'f4' : 'f1', nome: 'Gasto' }] }));
+  const linhas = ks.map(k => { const g = total(k), fut = k > d.mes;
+    return el('tr', null, el('td', null, MESES[Number(k.slice(5, 7)) - 1].slice(0, 3) + ' ' + k.slice(2, 4), fut ? ' *' : ''), el('td', { class: 'num' }, rsc(g)),
+      el('td', { class: 'num' }, fut ? '' : rsc(plano)), el('td', { class: 'num ' + (g > plano ? 'neg' : '') }, fut ? '' : rsc(plano - g))); });
   por(s, titulo('Mês atual', nomeMes(d.mes)),
-    el('div', { class: 'grid tiles' }, ladrilho('Gasto', grana(m.gasto), 'plano de ' + rsc(plano), m.gasto > plano ? 'bad' : 'c1'), ladrilho('Recebido', grana(m.entrada), 'todas as contas', 'c2'),
-      ladrilho('Saldo do mês', grana(saldoMes, saldoMes < 0 ? 'neg' : ''), 'recebido menos gasto', saldoMes < 0 ? 'bad' : 'good'), ladrilho('Parcelas futuras', grana(d.futuro || 0), 'de compras já feitas', 'c4')),
-    titulo('Mês a mês', 'gasto contra o plano'), el('div', { class: 'card' }, legenda([['c3', 'Renan'], ['c5', 'Aline']]), barras(itens, { meta: plano, rotMeta: 'plano ' + rsc(plano), h: 190 })),
+    el('div', { class: 'grid tiles' }, ladrilho('Gasto', grana(gastoMes), 'mês inteiro', gastoMes > plano ? 'bad' : 'c1'), ladrilho('Plano', grana(plano), 'soma dos tetos', 'c2'),
+      ladrilho(dif < 0 ? 'Acima do plano' : 'Abaixo do plano', grana(Math.abs(dif), dif < 0 ? 'neg' : ''), 'plano menos gasto', dif < 0 ? 'bad' : 'good'), ladrilho('Parcelas futuras', grana(d.futuro || 0), 'de compras já feitas', 'c4')),
+    titulo('Mês a mês', 'gasto contra o plano'), el('div', { class: 'card' }, legenda([['c1', 'Dentro do plano'], ['c4', 'Acima do plano']]), barras(itens, { meta: plano, rotMeta: 'plano ' + rsc(plano), h: 190 })),
     titulo('Tabela'), el('div', { class: 'card scroll' }, el('table', null,
-      el('thead', null, el('tr', null, el('th', null, 'Mês'), el('th', { class: 'num' }, 'Gasto'), el('th', { class: 'num' }, 'Recebido'), el('th', { class: 'num' }, 'Saldo'))), el('tbody', null, linhas))),
-    el('p', { class: 'note' }, 'Os meses começam em dezembro de 2026, quando a captura começou. Meses com * são futuros e mostram só parcelas de compras já feitas.'), rodape());
+      el('thead', null, el('tr', null, el('th', null, 'Mês'), el('th', { class: 'num' }, 'Gasto'), el('th', { class: 'num' }, 'Plano'), el('th', { class: 'num' }, 'Diferença'))), el('tbody', null, linhas))),
+    el('p', { class: 'note' }, 'Meses com * são futuros e mostram só parcelas de compras já feitas. Dinheiro recebido não entra nesta conta.'), rodape());
 }
 
 // rede de segurança: se um número grande ainda passar da borda, diminui a letra até caber
