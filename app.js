@@ -19,6 +19,9 @@ function el(tag, attrs, ...filhos) {
 function por(alvo, ...itens) { alvo.replaceChildren(...itens.flat(3).filter(x => x !== null && x !== undefined && x !== false)); }
 const fBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const fUSD = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fInt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
+const rsc = v => (v < -0.5 ? '-' : '') + 'R$ ' + fInt.format(Math.abs(Math.round(v)));
+const curto = v => v < 1000 ? fInt.format(Math.round(v)) : (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + 'k';
 const rs = v => v === null || v === undefined ? '' : fBRL.format(v).replace(/\u00a0/g, ' ');
 const us = v => 'US$ ' + fUSD.format(v);
 const dia = d => d.slice(8, 10) + '/' + d.slice(5, 7);
@@ -26,12 +29,6 @@ const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julh
 const nomeMes = m => MESES[Number(m.slice(5, 7)) - 1] + ' de ' + m.slice(0, 4);
 const SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const nomeDia = d => SEMANA[new Date(d + 'T12:00:00Z').getUTCDay()] + ', ' + dia(d);
-const larg = p => 'w' + Math.max(0, Math.min(100, Math.round(p * 20) * 5));
-const tom = p => p > 1 ? 'bad' : p > 0.85 ? 'warn' : '';
-function medidor(gasto, teto) {
-  const p = teto > 0 ? gasto / teto : (gasto > 0 ? 1.01 : 0);
-  return el('div', { class: 'meter' }, el('i', { class: larg(p) + ' ' + tom(p) }));
-}
 const hex = b => Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
 async function sha(s) { return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))); }
 function aparelho() {
@@ -45,7 +42,7 @@ async function pedir(corpo) {
 }
 
 // ---------- acesso ----------
-function trava(...filhos) { const t = $('trava'); t.replaceChildren(el('div', { class: 'card' }, filhos)); t.classList.add('on'); }
+function trava(...filhos) { const t = $('trava'); t.replaceChildren(el('div', { class: 'card' }, el('img', { class: 'mark', src: 'icon-192.png', alt: '' }), filhos)); t.classList.add('on'); }
 function soltar() { $('trava').classList.remove('on'); $('trava').replaceChildren(); }
 
 function telaConectar(msg) {
@@ -145,61 +142,117 @@ function sair() {
 async function carregar() {
   const chave = localStorage.getItem(G_CHAVE);
   if (!chave) return localStorage.getItem(G_PENDENTE) ? telaCodigo() : telaConectar();
-  if (ocupado) return; ocupado = true; $('estado').textContent = 'Atualizando.';
+  if (ocupado) return; ocupado = true; const diz = (t, ruim) => { $('estado').textContent = t; $('ponto').classList.toggle('old', !!ruim); }; diz('Atualizando');
   try {
     const r = await pedir({ acao: 'painel', chave });
-    if (r.ok) { dados = r; desenhar(); $('estado').textContent = 'Atualizado às ' + new Date(r.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+    if (r.ok) { dados = r; desenhar(); diz('Atualizado ' + new Date(r.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })); }
     else if (r.erro === 'acesso') { localStorage.removeItem(G_CHAVE); dados = null; desenhar(); telaConectar('O acesso deste aparelho foi retirado.'); }
-    else $('estado').textContent = r.erro === 'limite' ? 'Muitas consultas. Espere um minuto.' : 'A planilha não respondeu.';
-  } catch (e) { $('estado').textContent = dados ? 'Sem conexão. Números da última consulta.' : 'Sem conexão.'; }
+    else diz(r.erro === 'limite' ? 'Espere um minuto' : 'Sem resposta', true);
+  } catch (e) { diz('Sem conexão', true); }
   ocupado = false;
 }
 
-// ---------- telas ----------
+// ---------- peças ----------
+const NS = 'http://www.w3.org/2000/svg';
+function sv(tag, attrs, ...filhos) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in (attrs || {})) e.setAttribute(k, typeof attrs[k] === 'number' ? attrs[k].toFixed(1) : attrs[k]);
+  for (const f of filhos.flat()) if (f !== null && f !== undefined && f !== false) e.append(f.nodeType ? f : document.createTextNode(String(f)));
+  return e;
+}
 function titulo(t, pequeno) { return el('h2', { class: 'sec' }, t, pequeno ? el('small', null, pequeno) : null); }
-function ladrilho(rotulo, valor, sub, classe) { return el('div', { class: 'card tile ' + (classe || '') }, el('h3', null, rotulo), el('div', { class: 'big' }, valor), sub ? el('div', { class: 'sub' }, sub) : null); }
+// valor grande: R$ pequeno, reais grandes, centavos pequenos
+function grana(v, classe) {
+  const c = Math.round(Math.abs(v) * 100), neg = v < -0.004;
+  return el('div', { class: 'big ' + (classe || '') }, el('small', { class: 'cur' }, 'R$'), (neg ? '-' : '') + fInt.format(Math.floor(c / 100)), el('small', null, ',' + String(c % 100).padStart(2, '0')));
+}
+function ladrilho(rotulo, valor, sub, cor) {
+  return el('div', { class: 'card tile ' + (cor || '') }, el('h3', null, rotulo), valor.nodeType ? valor : el('div', { class: 'big' }, valor), el('div', { class: 'sub' }, sub || ''));
+}
+function medidor(p, cor) {
+  const i = el('i', { class: cor || '' }); i.style.width = Math.max(0, Math.min(100, p * 100)).toFixed(1) + '%';
+  return el('div', { class: 'meter' }, i);
+}
+function pilula(texto, cor) { return el('span', { class: 'pill ' + (cor || '') }, texto); }
+function amostra(cor) { return el('span', { class: 'sw ' + cor }); }
+function legenda(itens) { return el('div', { class: 'legend' }, itens.map(x => el('span', null, amostra(x[0]), x[1]))); }
+function barra(rotulo, v, mx, cor, direita, dica) {
+  const i = el('i', { class: cor }); i.style.width = (mx > 0 ? Math.max(v > 0 ? 2 : 0, Math.min(100, 100 * v / mx)) : 0).toFixed(1) + '%';
+  return el('div', { class: 'bar-row', 'data-tip': dica || '' }, el('span', null, rotulo), el('span', { class: 'track' }, i), el('b', null, direita));
+}
+const estado = p => p > 1 ? ['bad', 'Acima do teto'] : p > 0.85 ? ['warn', 'Perto do teto'] : ['good', 'Dentro do teto'];
+// barras verticais empilhadas, com linha de meta opcional
+function barras(itens, opc) {
+  const o = opc || {}, h = o.h || 170, w = 360, l = 6, r = 6, t = 20, b = 22, tot = it => it.partes.reduce((a, p) => a + Math.max(0, p.v), 0);
+  const mx = Math.max(1, o.meta || 0, ...itens.map(tot)) * 1.14, passo = (w - l - r) / itens.length, bw = Math.min(34, passo - 6);
+  const Y = v => t + (h - t - b) * (1 - v / mx), s = sv('svg', { viewBox: '0 0 ' + w + ' ' + h, role: 'img' });
+  s.append(sv('line', { class: 'g', x1: l, x2: w - r, y1: Y(0), y2: Y(0) }));
+  if (o.meta) s.append(sv('line', { class: 'meta', x1: l, x2: w - r, y1: Y(o.meta), y2: Y(o.meta) }), sv('text', { class: 'tm', x: l + 2, y: Y(o.meta) - 5 }, o.rotMeta || ''));
+  itens.forEach((it, i) => {
+    const x = l + i * passo + (passo - bw) / 2, total = tot(it); let ac = 0;
+    it.partes.forEach(p => { if (p.v <= 0) return; const y1 = Y(ac + p.v), y0 = Y(ac);
+      s.append(sv('rect', { x, y: y1, width: bw, height: Math.max(1, y0 - y1 - 1), rx: 3, class: p.cor, 'data-tip': it.dica + '\n' + p.nome + ': ' + rs(p.v) })); ac += p.v; });
+    if (total > 0) s.append(sv('text', { class: 'v', x: x + bw / 2, y: Y(total) - 5, 'text-anchor': 'middle' }, curto(total)));
+    s.append(sv('text', { x: x + bw / 2, y: h - 6, 'text-anchor': 'middle' }, it.rot));
+  });
+  return s;
+}
 const EH_IPHONE = /iPhone|iPad/.test(navigator.userAgent) || location.hash === '#atalho';
 function rodape() {
   return el('div', { class: 'foot' }, el('span', null, dados ? 'Aparelho de ' + dados.quem + '. Somente consulta.' : ''),
     el('span', null, EH_IPHONE && dados ? [el('button', { type: 'button', on: { click: () => telaAtalho() } }, 'Conectar atalho'), ' · '] : null,
       el('button', { type: 'button', on: { click: sair } }, 'Desconectar')));
 }
+const COR = { Renan: 'c3', Aline: 'c5' }, FIL = { Renan: 'f3', Aline: 'f5' };
+const maisDias = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 
+// ---------- telas ----------
 function telaMes() {
   const d = dados, s = $('mes'), m = d.meses[d.mes] || { gasto: 0 };
   const plano = d.categorias.reduce((a, c) => a + (c.teto || 0), 0), gasto = d.categorias.reduce((a, c) => a + c.gasto, 0);
-  const p = plano ? gasto / plano : 0, sobra = plano - gasto;
+  const p = plano ? gasto / plano : 0, sobra = plano - gasto, e = estado(p);
+  const noMes = new Date(Date.UTC(Number(d.mes.slice(0, 4)), Number(d.mes.slice(5, 7)), 0)).getUTCDate();
+  const tempo = d.hoje && d.hoje.slice(0, 7) === d.mes ? Number(d.hoje.slice(8, 10)) / noMes : 1;
   const topo = el('div', { class: 'grid tiles' },
-    ladrilho('Gasto no mês', rs(gasto), 'de ' + rs(plano) + ' planejados', tom(p)),
-    ladrilho('Ainda disponível', el('span', { class: sobra < 0 ? 'neg' : 'pos' }, rs(sobra)), d.dias > 0 ? rs(sobra / d.dias) + ' por dia' : '', sobra < 0 ? 'bad' : ''),
-    ladrilho('Dias restantes', String(d.dias === null ? '' : d.dias), nomeMes(d.mes)));
-  const doDia = d.categorias.filter(c => c.msg).map(c => el('div', { class: 'card' },
-    el('h3', null, c.rotulo || c.nome),
-    el('div', { class: 'big ' + (c.disp < 0 ? 'neg' : 'pos') }, rs(c.disp)),
-    el('div', { class: 'sub' }, c.disp < 0 ? 'acima do teto' : 'disponível no mês'),
-    medidor(c.gasto, c.teto),
-    el('div', { class: 'sub' }, 'Gasto ' + rs(c.gasto) + ' de ' + rs(c.teto) + (c.dia !== null && c.disp > 0 ? '. ' + rs(c.dia) + ' por dia.' : '.'))));
+    ladrilho('Gasto no mês', grana(gasto), Math.round(p * 100) + '% do plano', e[0]),
+    ladrilho('Disponível', grana(sobra, sobra < 0 ? 'neg' : ''), 'do plano de ' + rsc(plano), sobra < 0 ? 'bad' : 'c1'),
+    ladrilho('Por dia', grana(d.dias > 0 ? sobra / d.dias : sobra, sobra < 0 ? 'neg' : ''), 'até o fim do mês', 'c2'),
+    ladrilho('Dias restantes', String(d.dias === null ? '' : d.dias), 'em ' + nomeMes(d.mes), 'c3'));
+  const ritmo = el('div', { class: 'card gap' }, el('div', { class: 'row' }, el('h3', null, 'Ritmo do mês'), pilula(e[1], e[0])),
+    barra('Gasto', gasto, plano, e[0], Math.round(p * 100) + '%', 'Gasto ' + rs(gasto) + ' de ' + rs(plano)),
+    barra('Tempo', tempo, 1, 'mute', Math.round(tempo * 100) + '%', 'Parte do mês que já passou'));
+  const doDia = d.categorias.filter(c => c.msg).map(c => { const q = c.teto ? c.gasto / c.teto : (c.gasto > 0 ? 1.01 : 0), st = estado(q);
+    return el('div', { class: 'card' }, el('div', { class: 'row' }, el('h3', null, c.rotulo || c.nome), pilula(st[1], st[0])),
+      grana(c.disp, c.disp < 0 ? 'neg' : ''), el('div', { class: 'sub' }, c.disp < 0 ? 'acima do teto' : 'disponível no mês'), medidor(q, st[0]),
+      el('div', { class: 'sub' }, 'Gasto ' + rs(c.gasto) + ' de ' + rs(c.teto) + (c.dia !== null && c.disp > 0 ? '. ' + rs(c.dia) + ' por dia.' : '.'))); });
+  // gasto por dia, últimos 10 dias
+  const cheio = d.gastos.length >= 120, maisAntigo = d.gastos.length ? d.gastos[d.gastos.length - 1].d : d.hoje, dias = [];
+  for (let i = 9; i >= 0; i--) { const k = maisDias(d.hoje, -i); if (!cheio || k > maisAntigo) dias.push(k); }
+  const porDia = dias.map(k => { const g = d.gastos.filter(x => x.d === k), de = n => g.filter(x => x.quem === n).reduce((a, x) => a + x.v, 0), r = de('Renan'), a = de('Aline');
+    return { rot: k.slice(8, 10), dica: nomeDia(k), partes: [{ v: r, cor: FIL.Renan, nome: 'Renan' }, { v: a, cor: FIL.Aline, nome: 'Aline' }] }; });
   const outras = d.categorias.filter(c => !c.msg && (c.teto || c.gasto)).sort((a, b) => b.gasto - a.gasto);
-  const tabela = el('table', null, el('thead', null, el('tr', null, el('th', null, 'Categoria'), el('th', { class: 'num' }, 'Gasto'), el('th', { class: 'num' }, 'Teto'), el('th', { class: 'num' }, 'Disponível'))),
-    el('tbody', null, outras.map(c => el('tr', null, el('td', null, c.nome), el('td', { class: 'num' }, rs(c.gasto)), el('td', { class: 'num' }, c.teto ? rs(c.teto) : ''),
-      el('td', { class: 'num ' + (c.disp !== null && c.disp < 0 ? 'neg' : '') }, c.disp === null ? '' : rs(c.disp))))));
-  por(s, titulo(nomeMes(d.mes)), topo, medidor(gasto, plano),
+  const linhas = outras.map(c => { const q = c.teto ? c.gasto / c.teto : (c.gasto > 0 ? 1.01 : 0), st = !c.teto ? 'mute' : q > 1.0001 ? 'bad' : 'good';
+    return el('div', { class: 'cat' }, el('div', { class: 'row' }, el('b', null, c.nome), el('span', { class: c.teto && q > 1 ? 'neg' : '' }, c.teto ? rsc(c.gasto) + ' de ' + rsc(c.teto) : rsc(c.gasto))), medidor(c.teto ? q : 1, st)); });
+  por(s, titulo(nomeMes(d.mes), d.dias === null ? '' : d.dias === 1 ? 'falta 1 dia' : 'faltam ' + d.dias + ' dias'), topo, ritmo,
     d.mes === '2026-12' ? el('p', { class: 'note' }, 'Dezembro de 2026 conta só os gastos desde 24/12, quando a captura começou.') : null,
     Math.abs(gasto - m.gasto) > 0.005 ? el('p', { class: 'note' }, 'A soma dos lançamentos do mês é ' + rs(m.gasto) + '.') : null,
-    titulo('Dia a dia', 'as categorias da mensagem diária'), el('div', { class: 'grid' }, doDia),
-    titulo('Outras categorias'), el('div', { class: 'card scroll' }, tabela), rodape());
+    titulo('Dia a dia', 'categorias da mensagem diária'), el('div', { class: 'grid' }, doDia),
+    titulo('Gasto por dia', 'últimos ' + porDia.length + ' dias'), el('div', { class: 'card' }, legenda([['c3', 'Renan'], ['c5', 'Aline']]), barras(porDia)),
+    titulo('Outras categorias', outras.length + ' com gasto ou teto'), el('div', { class: 'card' }, linhas.length ? linhas : el('p', { class: 'empty' }, 'Nenhuma.')), rodape());
 }
 
 function itemGasto(g) {
-  const marca = ['provisório', 'estimado', 'pendente', 'a conferir'].includes(g.sit) ? el('span', { class: 'pill' }, g.sit) : null;
-  return el('li', null, el('div', { class: 't' }, el('b', null, g.desc, marca), el('small', null, g.conta + ' · ' + g.cat)),
+  const cor = { 'a conferir': 'bad', pendente: 'mute' }[g.sit] || 'warn';
+  const marca = ['provisório', 'estimado', 'pendente', 'a conferir'].includes(g.sit) ? pilula(g.sit, cor) : null;
+  return el('li', null, el('div', { class: 't' }, el('b', null, g.desc), el('small', null, (g.h ? g.h + ' · ' : '') + g.conta), el('small', null, g.cat), marca),
     el('div', { class: 'v ' + (g.v < 0 ? 'pos' : '') }, rs(g.v), g.usd !== null ? el('small', null, us(g.usd)) : null));
 }
 
 function telaGastos() {
   const d = dados, s = $('gastos');
-  const chips = el('div', { class: 'chips' }, ['Todos', 'Renan', 'Aline'].map(n => el('button', { type: 'button', 'aria-pressed': String(n === filtro), on: { click: () => { filtro = n; telaGastos(); } } }, n)));
+  const chips = el('div', { class: 'chips' }, ['Todos', 'Renan', 'Aline'].map(n => el('button', { type: 'button', 'aria-pressed': String(n === filtro), on: { click: () => { filtro = n; telaGastos(); ajustar(); } } }, n)));
   const lista = d.gastos.filter(g => filtro === 'Todos' || g.quem === filtro), blocos = [];
+  const soma7 = lista.filter(g => g.d > maisDias(d.hoje, -7)).reduce((a, g) => a + g.v, 0), somaHoje = lista.filter(g => g.d === d.hoje).reduce((a, g) => a + g.v, 0);
   let atual = null, ul = null, soma = 0, cab = null;
   const fechar = () => { if (cab) cab.append(el('span', null, rs(soma))); };
   lista.forEach(g => {
@@ -208,56 +261,86 @@ function telaGastos() {
   });
   fechar();
   por(s, titulo('Gastos recentes', lista.length + ' lançamentos'), chips,
+    el('div', { class: 'grid tiles' }, ladrilho('Hoje', grana(somaHoje), nomeDia(d.hoje), 'c1'), ladrilho('Últimos 7 dias', grana(soma7), rsc(soma7 / 7) + ' por dia', 'c2')),
     blocos.length ? blocos : el('p', { class: 'note' }, 'Nenhum gasto neste filtro.'),
     d.futuro ? el('p', { class: 'note' }, 'Parcelas futuras de compras já feitas: ' + rs(d.futuro) + '.') : null, rodape());
 }
 
 function telaContas() {
-  const d = dados, s = $('contas'), m = d.meses[d.mes] || { paraAline: 0, gastoAline: 0, entrada: 0 };
+  const d = dados, s = $('contas'), m = d.meses[d.mes] || { paraAline: 0, gastoAline: 0, gastoRenan: 0, entrada: 0, gasto: 0 };
   const saldos = el('ul', { class: 'list' }, d.saldos.map(x => el('li', null,
-    el('div', { class: 't' }, el('b', null, x.conta, x.sit === 'atrasada' ? el('span', { class: 'pill' }, 'atrasada') : null),
-      el('small', null, x.quando ? 'atualizado em ' + new Date(x.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'sem dados ainda')),
+    el('div', { class: 't' }, el('b', null, x.conta),
+      el('small', null, x.quando ? 'atualizado em ' + new Date(x.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'sem dados ainda'),
+      x.sit === 'atrasada' ? pilula('atrasada', 'warn') : null),
     el('div', { class: 'v' }, x.valor === null ? '' : x.moeda === 'USD' ? us(x.valor) : rs(x.valor)))));
-  const dif = m.paraAline - m.gastoAline;
+  const dif = m.paraAline - m.gastoAline, mx = Math.max(m.gastoRenan || 0, m.gastoAline || 0);
+  const quem = el('div', { class: 'card' }, el('h3', null, 'Quem gastou no mês'),
+    barra([amostra('c3'), 'Renan'], m.gastoRenan || 0, mx, 'c3', rsc(m.gastoRenan || 0), 'Renan: ' + rs(m.gastoRenan || 0)),
+    barra([amostra('c5'), 'Aline'], m.gastoAline || 0, mx, 'c5', rsc(m.gastoAline || 0), 'Aline: ' + rs(m.gastoAline || 0)));
   const aline = el('div', { class: 'grid tiles' },
-    ladrilho('Enviado para Aline', rs(m.paraAline), 'das contas do Renan'),
-    ladrilho('Gasto pela Aline', rs(m.gastoAline), 'Neon e Nomad'),
-    ladrilho('Diferença', el('span', { class: dif < 0 ? 'neg' : 'pos' }, rs(dif)), dif < 0 ? 'gastou mais que recebeu' : 'ainda com ela', dif < 0 ? 'bad' : ''));
+    ladrilho('Para Aline', grana(m.paraAline), 'enviado pelo Renan', 'c3'),
+    ladrilho('Gasto da Aline', grana(m.gastoAline), 'Neon e Nomad', 'c5'),
+    ladrilho('Diferença', grana(dif, dif < 0 ? 'neg' : ''), dif < 0 ? 'gastou mais que recebeu' : 'ainda com ela', dif < 0 ? 'bad' : 'good'),
+    ladrilho('Recebido no mês', grana(m.entrada), 'todas as contas', 'c2'));
   const entradas = el('ul', { class: 'list' }, d.entradas.slice(0, 15).map(x => el('li', null,
-    el('div', { class: 't' }, el('b', null, x.desc, x.sit === 'pendente' ? el('span', { class: 'pill' }, 'pendente') : null), el('small', null, dia(x.d) + ' · ' + x.conta + ' · ' + x.tipo)),
+    el('div', { class: 't' }, el('b', null, x.desc), el('small', null, dia(x.d) + ' · ' + x.conta), el('small', null, x.tipo), ['pendente', 'estimado', 'provisório'].includes(x.sit) ? pilula(x.sit, 'warn') : null),
     el('div', { class: 'v' }, rs(x.v), x.usd !== null ? el('small', null, us(x.usd)) : null))));
   const transf = el('ul', { class: 'list' }, d.transferencias.slice(0, 15).map(x => el('li', null,
     el('div', { class: 't' }, el('b', null, x.de + ' para ' + x.para), el('small', null, dia(x.d) + ' · ' + x.desc)), el('div', { class: 'v' }, rs(x.v)))));
-  por(s, titulo('Saldos'), el('div', { class: 'card' }, saldos),
-    titulo('Aline no mês', nomeMes(d.mes)), aline,
-    titulo('Dinheiro recebido', rs(m.entrada) + ' no mês'), el('div', { class: 'card' }, d.entradas.length ? entradas : el('p', { class: 'note' }, 'Nada recebido ainda.')),
-    titulo('Transferências entre contas'), el('div', { class: 'card' }, d.transferencias.length ? transf : el('p', { class: 'note' }, 'Nenhuma transferência.')), rodape());
+  por(s, titulo('Saldos', d.saldos.length + ' contas'), el('div', { class: 'card' }, saldos),
+    titulo('No mês', nomeMes(d.mes)), aline, el('div', { class: 'gap' }, quem),
+    titulo('Dinheiro recebido', rs(m.entrada) + ' no mês'), el('div', { class: 'card' }, d.entradas.length ? entradas : el('p', { class: 'empty' }, 'Nada recebido ainda.')),
+    titulo('Transferências entre contas'), el('div', { class: 'card' }, d.transferencias.length ? transf : el('p', { class: 'empty' }, 'Nenhuma transferência.')), rodape());
 }
 
 function telaAno() {
   const d = dados, s = $('ano'), plano = d.categorias.reduce((a, c) => a + (c.teto || 0), 0);
-  const ks = Object.keys(d.meses).sort();
-  const linhas = ks.map(k => { const m = d.meses[k], saldo = m.entrada - m.gasto;
-    return el('tr', null, el('td', null, nomeMes(k), k > d.mes ? el('span', { class: 'pill' }, 'parcelas') : null), el('td', { class: 'num' }, rs(m.gasto)), el('td', { class: 'num' }, rs(plano)),
-      el('td', { class: 'num ' + (m.gasto > plano ? 'neg' : '') }, rs(plano - m.gasto)), el('td', { class: 'num' }, rs(m.entrada)), el('td', { class: 'num ' + (saldo < 0 ? 'neg' : '') }, k > d.mes ? '' : rs(saldo))); });
-  const barras = ks.map(k => el('div', { class: 'card' }, el('h3', null, nomeMes(k)), el('div', { class: 'big' }, rs(d.meses[k].gasto)), medidor(d.meses[k].gasto, plano), el('div', { class: 'sub' }, 'de ' + rs(plano) + ' planejados')));
-  por(s, titulo('Mês a mês', 'gasto contra o plano'), el('div', { class: 'grid' }, barras),
+  const ks = Object.keys(d.meses).sort(), m = d.meses[d.mes] || { gasto: 0, entrada: 0 }, saldoMes = m.entrada - m.gasto;
+  const itens = ks.map(k => { const x = d.meses[k], r = x.gastoRenan || 0, a = x.gastoAline || 0, o = x.gasto - r - a;
+    return { rot: MESES[Number(k.slice(5, 7)) - 1].slice(0, 3), dica: nomeMes(k), partes: [{ v: r, cor: FIL.Renan, nome: 'Renan' }, { v: a, cor: FIL.Aline, nome: 'Aline' }, { v: o > 0.5 ? o : 0, cor: 'f0', nome: 'Outros' }] }; });
+  const linhas = ks.map(k => { const x = d.meses[k], saldo = x.entrada - x.gasto, fut = k > d.mes;
+    return el('tr', null, el('td', null, MESES[Number(k.slice(5, 7)) - 1].slice(0, 3) + ' ' + k.slice(2, 4), fut ? ' *' : ''), el('td', { class: 'num ' + (x.gasto > plano ? 'neg' : '') }, rsc(x.gasto)),
+      el('td', { class: 'num' }, fut ? '' : rsc(x.entrada)), el('td', { class: 'num ' + (saldo < 0 ? 'neg' : '') }, fut ? '' : rsc(saldo))); });
+  por(s, titulo('Mês atual', nomeMes(d.mes)),
+    el('div', { class: 'grid tiles' }, ladrilho('Gasto', grana(m.gasto), 'plano de ' + rsc(plano), m.gasto > plano ? 'bad' : 'c1'), ladrilho('Recebido', grana(m.entrada), 'todas as contas', 'c2'),
+      ladrilho('Saldo do mês', grana(saldoMes, saldoMes < 0 ? 'neg' : ''), 'recebido menos gasto', saldoMes < 0 ? 'bad' : 'good'), ladrilho('Parcelas futuras', grana(d.futuro || 0), 'de compras já feitas', 'c4')),
+    titulo('Mês a mês', 'gasto contra o plano'), el('div', { class: 'card' }, legenda([['c3', 'Renan'], ['c5', 'Aline']]), barras(itens, { meta: plano, rotMeta: 'plano ' + rsc(plano), h: 190 })),
     titulo('Tabela'), el('div', { class: 'card scroll' }, el('table', null,
-      el('thead', null, el('tr', null, el('th', null, 'Mês'), el('th', { class: 'num' }, 'Gasto'), el('th', { class: 'num' }, 'Plano'), el('th', { class: 'num' }, 'Sobra do plano'), el('th', { class: 'num' }, 'Recebido'), el('th', { class: 'num' }, 'Recebido menos gasto'))),
-      el('tbody', null, linhas))),
-    el('p', { class: 'note' }, 'Os meses começam em dezembro de 2026, quando a captura começou. Meses futuros mostram só parcelas de compras já feitas.'), rodape());
+      el('thead', null, el('tr', null, el('th', null, 'Mês'), el('th', { class: 'num' }, 'Gasto'), el('th', { class: 'num' }, 'Recebido'), el('th', { class: 'num' }, 'Saldo'))), el('tbody', null, linhas))),
+    el('p', { class: 'note' }, 'Os meses começam em dezembro de 2026, quando a captura começou. Meses com * são futuros e mostram só parcelas de compras já feitas.'), rodape());
 }
 
+// rede de segurança: se um número grande ainda passar da borda, diminui a letra até caber
+function ajustar() {
+  document.querySelectorAll('section.on .big, #trava .big').forEach(b => {
+    b.style.fontSize = ''; let t = parseFloat(getComputedStyle(b).fontSize);
+    while (b.scrollWidth > b.clientWidth + 1 && t > 14) { t -= 1; b.style.fontSize = t + 'px'; }
+  });
+}
 function desenhar() {
   if (!dados) { ['mes', 'gastos', 'contas', 'ano'].forEach(i => $(i).replaceChildren()); return; }
-  telaMes(); telaGastos(); telaContas(); telaAno();
+  telaMes(); telaGastos(); telaContas(); telaAno(); ajustar();
 }
+
+// ---------- dica ao tocar numa barra ----------
+const tip = $('tip');
+function mostrarDica(ev) {
+  const a = ev.target.closest ? ev.target.closest('[data-tip]') : null;
+  if (!a || !a.dataset.tip) { tip.style.display = 'none'; return; }
+  tip.textContent = a.dataset.tip; tip.style.display = 'block';
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(6, Math.min(innerWidth - w - 6, ev.clientX - w / 2)) + 'px'; tip.style.top = Math.max(6, ev.clientY - h - 12) + 'px';
+}
+document.addEventListener('pointermove', mostrarDica); document.addEventListener('pointerdown', mostrarDica);
+window.addEventListener('scroll', () => { tip.style.display = 'none'; }, { passive: true });
+window.addEventListener('resize', ajustar);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(ajustar);
 
 // ---------- início ----------
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('nav button').forEach(x => x.setAttribute('aria-selected', String(x === b)));
   document.querySelectorAll('main section').forEach(x => x.classList.toggle('on', x.id === b.dataset.aba));
-  window.scrollTo(0, 0);
+  window.scrollTo(0, 0); ajustar();
 }));
 $('atualizar').addEventListener('click', carregar);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && dados && Date.now() - new Date(dados.em).getTime() > 60000) carregar(); });
